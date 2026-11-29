@@ -26,6 +26,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.LoggerFactory;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Random;
 
@@ -54,9 +56,39 @@ public class AuraPlugin extends JavaPlugin implements Listener {
 		aura.registerAuraInternal(internal);
 		aura.registerUserProvider(userProvider);
 
-		plugin.getServer().getPluginManager().registerEvents(new NettyManager(plugin, userProvider, injector), plugin);
-		plugin.getServer().getPluginManager().registerEvents(new EntityManager(plugin, internal, aura, userProvider), plugin);
+		plugin.getServer().getPluginManager().registerEvents(getCompatible(NettyManager.class, bet.astral.aura.folia.NettyManager.class, plugin, userProvider, injector), plugin);
+		plugin.getServer().getPluginManager().registerEvents(getCompatible(EntityManager.class, bet.astral.aura.folia.EntityManager.class, plugin, internal, aura, userProvider), plugin);
 	}
+	private static boolean isFolia() {
+		try {
+			Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+			return true;
+		} catch (ClassNotFoundException e) {
+			return false;
+		}
+	}
+
+	public static <T> T getCompatible(Class<T> clazz, Class<? extends T> clazz2, Object... params) {
+		Constructor<T> constructor = null;
+		if (isFolia()) {
+			constructor = (Constructor<T>) clazz.getConstructors()[0];
+		} else {
+			constructor = (Constructor<T>) clazz2.getConstructors()[0];
+		}
+
+		T t = null;
+		try {
+			t = constructor.newInstance(params);
+		} catch (InstantiationException e) {
+			throw new RuntimeException(e);
+		} catch (IllegalAccessException e) {
+			throw new RuntimeException(e);
+		} catch (InvocationTargetException e) {
+			throw new RuntimeException(e);
+		}
+		return t;
+	}
+
 	private static void initGlowPlugin(@NotNull JavaPlugin plugin) {
 		if (!plugin.isEnabled()){
 			return;
@@ -187,6 +219,7 @@ public class AuraPlugin extends JavaPlugin implements Listener {
 		sendInfo(sender, "Internal Version", version.internalVersion());
 		sendInfo(sender, "Legacy", String.valueOf(version.legacy()));
 		sendInfo(sender, "Legacy Version", version.legacyVersion());
+		sendInfo(sender, "Folia", ""+ isFolia());
 
 		sender.sendMessage("---- Author(s) ----");
 		plugin.getPluginMeta().getAuthors().forEach(author->{

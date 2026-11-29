@@ -123,7 +123,7 @@ publishing {
 }
 java {
 	toolchain {
-		languageVersion.set(JavaLanguageVersion.of(21))
+//		languageVersion.set(JavaLanguageVersion.of(21))
 	}
 	sourceCompatibility = JavaVersion.VERSION_17
 	targetCompatibility = JavaVersion.VERSION_17
@@ -146,6 +146,6 @@ paperPluginYaml {
 }
 
 tasks.runServer {
-	minecraftVersion("1.21.10")
+	minecraftVersion("26.3")
 	jvmArgs("-Xms4G", "-Xmx4G")
 }

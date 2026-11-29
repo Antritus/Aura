@@ -19,6 +19,7 @@ import org.bukkit.event.entity.EntityEvent;
 import org.bukkit.event.player.PlayerEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -88,7 +89,7 @@ public class EntityManager implements Listener {
 	public void onEntityAddToWorld(@NotNull PlayerChunkLoadEvent event) {
 		Player player = event.getPlayer();
 
-		Bukkit.getScheduler().runTaskLater(plugin, ()->{
+		runTaskDelay(plugin, event.getPlayer(), ()->{
 			Chunk chunk = event.getChunk();
 			for (Entity entity : chunk.getEntities()) {
 				fixEntity(player, entity);
@@ -98,7 +99,7 @@ public class EntityManager implements Listener {
 
 	@EventHandler(ignoreCancelled = true)
 	public void onEntityAddToWorld(@NotNull EntityAddToWorldEvent event) {
-		Bukkit.getScheduler().runTaskLater(plugin, ()->{
+		runTaskDelay(plugin, event.getEntity(), ()->{
 			for (Player player : event.getEntity().getWorld().getPlayers()) {
 				fixEntity(player, event.getEntity());
 			}
@@ -109,7 +110,7 @@ public class EntityManager implements Listener {
 		AuraUser user = userProvider.getUser(player);
 
 		if (user == null){
-			Bukkit.getScheduler().runTaskLater(plugin, ()-> fixEntity(player, entity), 5);
+			runTaskDelay(plugin, player, ()->fixEntity(player, entity), 5);
 			return;
 		}
 
@@ -128,5 +129,14 @@ public class EntityManager implements Listener {
 				}
 			}
 		}
+	}
+
+	public void runTask(Plugin plugin, Entity player, Task task) {
+		Bukkit.getScheduler().runTask(plugin, task::run);
+	}
+
+	public void runTaskDelay(Plugin plugin, Entity player, Task task, int delay) {
+		Bukkit.getScheduler().runTaskLater(plugin, task::run, delay);
+
 	}
 }
