@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Random;
 
@@ -68,12 +69,22 @@ public class AuraPlugin extends JavaPlugin implements Listener {
 		}
 	}
 
-	public static <T> T getCompatible(Class<T> clazz, Class<? extends T> clazz2, Object... params) {
+	private static boolean isModernServer() {
+		try {
+			Class<Player> playerClass = Player.class;
+			Method method = playerClass.getMethod("getScheduler");
+			return true;
+		} catch (NoSuchMethodException e) {
+			return false;
+		}
+	}
+
+	public static <T> T getCompatible(Class<T> nonCompatible, Class<? extends T> foliaCompatible, Object... params) {
 		Constructor<T> constructor = null;
-		if (isFolia()) {
-			constructor = (Constructor<T>) clazz.getConstructors()[0];
+		if (isModernServer()) {
+			constructor = (Constructor<T>) foliaCompatible.getConstructors()[0];
 		} else {
-			constructor = (Constructor<T>) clazz2.getConstructors()[0];
+			constructor = (Constructor<T>) nonCompatible.getConstructors()[0];
 		}
 
 		T t = null;
@@ -220,6 +231,7 @@ public class AuraPlugin extends JavaPlugin implements Listener {
 		sendInfo(sender, "Legacy", String.valueOf(version.legacy()));
 		sendInfo(sender, "Legacy Version", version.legacyVersion());
 		sendInfo(sender, "Folia", ""+ isFolia());
+		sendInfo(sender, "Modern Schedulers:", ""+ isModernServer());
 
 		sender.sendMessage("---- Author(s) ----");
 		plugin.getPluginMeta().getAuthors().forEach(author->{
