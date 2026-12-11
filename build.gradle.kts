@@ -147,7 +147,14 @@ paperPluginYaml {
 	foliaSupported = true
 }
 
-tasks.runServer {
+tasks {
+	runServer {
+		minecraftVersion("26.3")
+		jvmArgs("-Xms4G", "-Xmx4G")
+	}
+}
+runPaper.folia.registerTask {
 	minecraftVersion("26.3")
+	runDirectory(file("run-folia"))
 	jvmArgs("-Xms4G", "-Xmx4G")
 }
