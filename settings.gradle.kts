@@ -7,6 +7,7 @@ rootProject.name = "aura"
 
 include("api")
 
+include("folia")
 include("legacy")
 
 // 1.9

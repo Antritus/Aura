@@ -7,9 +7,9 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class Aura {
 	protected static Aura aura = null;
@@ -18,7 +18,7 @@ public abstract class Aura {
 		return aura;
 	}
 
-	protected Map<UUID, GlowColor> globalGlowColors = new HashMap<>();
+	protected Map<UUID, GlowColor> globalGlowColors = new ConcurrentHashMap<>();
 
 	abstract public void setGlowing(Player player, Collection<? extends Entity> entities, GlowColor color, int ticks);
 

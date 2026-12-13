@@ -23,11 +23,12 @@ public class NettyManager implements Listener {
 		this.injector = injector;
 	}
 
-	@EventHandler
+	@EventHandler(priority = EventPriority.LOWEST)
 	public void onJoin(@NotNull PlayerJoinEvent event) {
 		Player player = event.getPlayer();
+		injector.inject(player, provider);
 
-		runTask(plugin, player, ()->{
+		runTask(plugin, player, () -> {
 			injector.inject(player, provider);
 		});
 	}

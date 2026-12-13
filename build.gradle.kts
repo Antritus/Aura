@@ -51,6 +51,7 @@ dependencies {
 	implementation("io.github.classgraph:classgraph:4.8.184")
 
 	implementation(project(":api"))
+	implementation(project(":folia"))
 
 	// Shade the reobf variant
 

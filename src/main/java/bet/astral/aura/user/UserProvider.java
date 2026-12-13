@@ -3,16 +3,19 @@ package bet.astral.aura.user;
 import bet.astral.aura.api.user.AuraUser;
 import bet.astral.aura.api.user.AuraUserProvider;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class UserProvider implements AuraUserProvider {
-	private final Int2ObjectMap<UUID> entityIdToUuid = new Int2ObjectOpenHashMap<>();
-	private final Map<UUID, AuraUser> users = new HashMap<UUID, AuraUser>();
+	private final Int2ObjectMap<UUID> entityIdToUuid = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>());
+	private final Map<UUID, AuraUser> users = new ConcurrentHashMap<>();
+	private final Map<String, UUID> nameToUuid = new ConcurrentHashMap<>();
 
 
 	@Override
@@ -23,8 +26,7 @@ public class UserProvider implements AuraUserProvider {
 	@Override
 	public AuraUser getUser(Entity entity) {
 		if (!(entity instanceof Player)) {
-			users.putIfAbsent(entity.getUniqueId(),
-				new User(entity));
+			return users.computeIfAbsent(entity.getUniqueId(), id -> new User(entity));
 		}
 		return users.get(entity.getUniqueId());
 	}
@@ -36,8 +38,9 @@ public class UserProvider implements AuraUserProvider {
 
 	@Override
 	public void loadUser(@NotNull Player player) {
-		users.put(player.getUniqueId(),
-			new User(player));
+		User user = new User(player);
+		users.put(player.getUniqueId(), user);
+		nameToUuid.put(player.getName(), player.getUniqueId());
 		// TODO -> Load global glow data..?
 	}
 
@@ -47,6 +50,9 @@ public class UserProvider implements AuraUserProvider {
 			return;
 		}
 		users.remove(player.getUniqueId());
+		if (player.getName() != null) {
+			nameToUuid.remove(player.getName(), player.getUniqueId());
+		}
 	}
 
 	@Override
@@ -62,5 +68,23 @@ public class UserProvider implements AuraUserProvider {
 	@Override
 	public boolean hasAccount(Entity entity) {
 		return users.containsKey(entity.getUniqueId());
+	}
+
+	@Override
+	public UUID getUniqueId(String scoreboardName) {
+		if (scoreboardName == null) {
+			return null;
+		}
+		UUID uuid = nameToUuid.get(scoreboardName);
+		if (uuid != null) {
+			return uuid;
+		}
+		if (scoreboardName.length() == 36) {
+			try {
+				return UUID.fromString(scoreboardName);
+			} catch (IllegalArgumentException ignored) {
+			}
+		}
+		return null;
 	}
 }

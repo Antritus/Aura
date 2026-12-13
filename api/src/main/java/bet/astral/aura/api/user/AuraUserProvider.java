@@ -21,4 +21,22 @@ public interface AuraUserProvider {
 	List<AuraUser> getUsers();
 
 	boolean hasAccount(Entity entity);
+
+	default UUID getUniqueId(String scoreboardName) {
+		if (scoreboardName == null) {
+			return null;
+		}
+		if (scoreboardName.length() == 36) {
+			try {
+				return UUID.fromString(scoreboardName);
+			} catch (IllegalArgumentException ignored) {
+			}
+		}
+		for (AuraUser user : getUsers()) {
+			if (scoreboardName.equals(user.getName())) {
+				return user.getUniqueId();
+			}
+		}
+		return null;
+	}
 }

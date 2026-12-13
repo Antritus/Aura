@@ -9,7 +9,7 @@ import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
 import org.bukkit.Bukkit;
-import org.bukkit.Chunk;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -36,18 +36,20 @@ public class EntityManager implements Listener {
 		this.userProvider = userProvider;
 	}
 
-	private void cache(@NotNull EntityEvent event){
+	private void cache(@NotNull EntityEvent event) {
 		userProvider.getEntityIdMap().put(event.getEntity().getEntityId(), event.getEntity().getUniqueId());
 	}
-	private void cache(@NotNull PlayerEvent event){
+
+	private void cache(@NotNull PlayerEvent event) {
 		userProvider.getEntityIdMap().put(event.getPlayer().getEntityId(), event.getPlayer().getUniqueId());
 	}
 
-	private void decache(@NotNull EntityEvent event){
-		userProvider.getEntityIdMap().put(event.getEntity().getEntityId(), event.getEntity().getUniqueId());
+	private void decache(@NotNull EntityEvent event) {
+		userProvider.getEntityIdMap().remove(event.getEntity().getEntityId());
 	}
-	private void decache(@NotNull PlayerEvent event){
-		userProvider.getEntityIdMap().put(event.getPlayer().getEntityId(), event.getPlayer().getUniqueId());
+
+	private void decache(@NotNull PlayerEvent event) {
+		userProvider.getEntityIdMap().remove(event.getPlayer().getEntityId());
 	}
 
 	@EventHandler
@@ -72,71 +74,97 @@ public class EntityManager implements Listener {
 
 	@EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
 	public void onPlayerJoin(@NotNull PlayerJoinEvent event) {
-		// Get user data
 		userProvider.loadUser(event.getPlayer());
-		AuraUser user = userProvider.getUser(event.getPlayer());
+		AuraUser user = userProvider.getUser(event.getPlayer().getUniqueId());
 
-		// Load glowing stuff
-		auraInternal.join(event.getPlayer(), user);
+		if (user != null) {
+			auraInternal.join(event.getPlayer(), user);
+		}
 	}
 
 	@EventHandler(ignoreCancelled = true)
 	public void onPlayerQuit(@NotNull PlayerQuitEvent event) {
-		userProvider.unloadUser(userProvider.getUser(event.getPlayer()));
+		AuraUser user = userProvider.getUser(event.getPlayer().getUniqueId());
+		if (user != null) {
+			userProvider.unloadUser(user);
+		}
 	}
 
 	@EventHandler(ignoreCancelled = true)
 	public void onEntityAddToWorld(@NotNull PlayerChunkLoadEvent event) {
 		Player player = event.getPlayer();
+		World world = event.getWorld();
+		int chunkX = event.getChunk().getX();
+		int chunkZ = event.getChunk().getZ();
 
-		runTaskDelay(plugin, event.getPlayer(), ()->{
-			Chunk chunk = event.getChunk();
-			for (Entity entity : chunk.getEntities()) {
-				fixEntity(player, entity);
+		runTaskDelay(plugin, world, chunkX, chunkZ, () -> {
+			if (!player.isOnline() || !world.isChunkLoaded(chunkX, chunkZ)) {
+				return;
+			}
+			for (Entity entity : world.getChunkAt(chunkX, chunkZ).getEntities()) {
+				if (entity.isValid()) {
+					fixEntity(player, entity);
+				}
 			}
 		}, 10);
 	}
 
 	@EventHandler(ignoreCancelled = true)
 	public void onEntityAddToWorld(@NotNull EntityAddToWorldEvent event) {
-		runTaskDelay(plugin, event.getEntity(), ()->{
-			for (Player player : event.getEntity().getWorld().getPlayers()) {
-				fixEntity(player, event.getEntity());
+		Entity entity = event.getEntity();
+		runTaskDelay(plugin, entity, () -> {
+			if (!entity.isValid()) {
+				return;
+			}
+			for (Player player : entity.getWorld().getPlayers()) {
+				fixEntity(player, entity);
 			}
 		}, 10);
 	}
 
 	public void fixEntity(Player player, Entity entity) {
-		AuraUser user = userProvider.getUser(player);
-
-		if (user == null){
-			runTaskDelay(plugin, player, ()->fixEntity(player, entity), 5);
+		if (player == null || entity == null || !player.isOnline() || !entity.isValid()) {
 			return;
 		}
 
-		GlowInfo glowInfo = user.getGlowInfo(entity);
+		AuraUser user = userProvider.getUser(player.getUniqueId());
+		if (user == null) {
+			// Reschedule on entity's scheduler so entity access stays on entity's owning region
+			runTaskDelay(plugin, entity, () -> fixEntity(player, entity), 5);
+			return;
+		}
+
+		GlowInfo glowInfo = user.getGlowInfo(entity.getUniqueId());
 		if (glowInfo != null && glowInfo.isGlowing()) {
 			auraInternal.setGlowPacket(player, entity);
 			if (glowInfo.getColor() != null) {
 				auraInternal.setGlobalTeamPacket(player, entity, glowInfo.getColor());
 			}
-		} else {
-			AuraUser entityUser = userProvider.getUser(entity);
-			if (entityUser != null && entityUser.hasGlobalGlow() && entityUser.hasGlobalGlow(player.getUniqueId())) {
-				auraInternal.setGlowPacket(player, entity);
-				if (entityUser.getGlobalColor() != null) {
-					auraInternal.setGlobalTeamPacket(player, entity, entityUser.getGlobalColor());
-				}
+			return;
+		}
+
+		// Lookup by UUID only — never allocate a User or call entity.getName()
+		AuraUser entityUser = userProvider.getUser(entity.getUniqueId());
+		if (entityUser != null
+			&& entityUser.hasGlobalGlow()
+			&& entityUser.hasGlobalGlow(player.getUniqueId())
+			&& !user.hasDisabledGlobalGlow(entity.getUniqueId())) {
+			auraInternal.setGlowPacket(player, entity);
+			if (entityUser.getGlobalColor() != null) {
+				auraInternal.setGlobalTeamPacket(player, entity, entityUser.getGlobalColor());
 			}
 		}
 	}
 
-	public void runTask(Plugin plugin, Entity player, Task task) {
+	public void runTask(Plugin plugin, Entity entity, Task task) {
 		Bukkit.getScheduler().runTask(plugin, task::run);
 	}
 
-	public void runTaskDelay(Plugin plugin, Entity player, Task task, int delay) {
+	public void runTaskDelay(Plugin plugin, Entity entity, Task task, int delay) {
 		Bukkit.getScheduler().runTaskLater(plugin, task::run, delay);
+	}
 
+	public void runTaskDelay(Plugin plugin, World world, int chunkX, int chunkZ, Task task, int delay) {
+		Bukkit.getScheduler().runTaskLater(plugin, task::run, delay);
 	}
 }

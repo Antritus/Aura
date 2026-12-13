@@ -12,6 +12,7 @@ public interface AuraInternal {
 	void createTeamPacket(Player player, Entity entity, GlowColor color);
 	void setGlobalTeamPacket(Player player, Entity entity, GlowColor color);
 	void setTeamPacket(Player player, Entity entity, GlowColor color);
+	default void unsetTeamPacket(Player player, Entity entity) {}
 	void setGlowPacket(Player player, Entity entity);
 	void unsetGlowPacket(Player player, Entity entity);
 

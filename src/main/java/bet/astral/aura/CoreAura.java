@@ -23,12 +23,15 @@ public class CoreAura extends Aura {
 
 	@Override
 	public void setGlowing(Player player, @NotNull Collection<? extends Entity> entities, GlowColor color, int ticks) {
+		AuraUser viewerUser = users.getUser(player);
 		for (Entity entity : entities) {
+			if (viewerUser != null) {
+				viewerUser.enableGlow(entity, color, ticks);
+			}
 			auraInternal.setGlowPacket(player, entity);
 			if (color != null) {
 				auraInternal.setTeamPacket(player, entity, color);
 			}
-			users.getUser(player).enableGlow(entity, color, ticks);
 		}
 	}
 
@@ -54,18 +57,37 @@ public class CoreAura extends Aura {
 
 	@Override
 	public void unsetGlowing(Player player, @NotNull Collection<? extends Entity> entities) {
+		AuraUser viewerUser = users.getUser(player.getUniqueId());
 		for (Entity entity : entities) {
-			auraInternal.unsetGlowPacket(player, entity);
-			users.getUser(player).disableGlow(entity);
+			if (viewerUser != null) {
+				viewerUser.disableGlow(entity);
+			}
+			AuraUser entityUser = users.getUser(entity.getUniqueId());
+			boolean hasActiveGlobalGlow = entityUser != null
+				&& entityUser.hasGlobalGlow()
+				&& entityUser.hasGlobalGlow(player.getUniqueId())
+				&& (viewerUser == null || !viewerUser.hasDisabledGlobalGlow(entity.getUniqueId()));
+			if (hasActiveGlobalGlow) {
+				if (entityUser.getGlobalColor() != null) {
+					auraInternal.setGlobalTeamPacket(player, entity, entityUser.getGlobalColor());
+				}
+			} else {
+				auraInternal.unsetGlowPacket(player, entity);
+				auraInternal.unsetTeamPacket(player, entity);
+			}
 		}
 	}
 
 	@Override
 	public void hideGlobalGlow(Player player, Collection<? extends Entity> entities, int ticks) {
+		AuraUser viewerUser = users.getUser(player.getUniqueId());
 		for (Entity entity : entities) {
-			users.getUser(player).hideGlobalGlow(entity, ticks);
-			if (!users.getUser(player).hasPrivateGlow(entity.getUniqueId())) {
+			if (viewerUser != null) {
+				viewerUser.hideGlobalGlow(entity, ticks);
+			}
+			if (viewerUser == null || !viewerUser.hasPrivateGlow(entity.getUniqueId())) {
 				auraInternal.unsetGlowPacket(player, entity);
+				auraInternal.unsetTeamPacket(player, entity);
 			}
 		}
 	}
@@ -87,12 +109,21 @@ public class CoreAura extends Aura {
 
 	@Override
 	public void revealGlobalGlow(Player player, @NotNull Collection<? extends Entity> entities) {
-		AuraUser playerUser = users.getUser(player);
+		AuraUser playerUser = users.getUser(player.getUniqueId());
+		if (playerUser == null) {
+			return;
+		}
 		for (Entity entity : entities) {
 			playerUser.revealGlobalGlow(entity);
+			AuraUser entityUser = users.getUser(entity.getUniqueId());
 			if (!playerUser.hasPrivateGlow(entity.getUniqueId())
-				&& playerUser.hasGlobalGlow(entity.getUniqueId())) {
+				&& entityUser != null
+				&& entityUser.hasGlobalGlow()
+				&& entityUser.hasGlobalGlow(player.getUniqueId())) {
 				auraInternal.setGlowPacket(player, entity);
+				if (entityUser.getGlobalColor() != null) {
+					auraInternal.setGlobalTeamPacket(player, entity, entityUser.getGlobalColor());
+				}
 			}
 		}
 	}
@@ -110,31 +141,42 @@ public class CoreAura extends Aura {
 
 		entity.getWorld().getPlayers()
 			.stream()
-			.filter(
-				ent -> !users.getUser(ent).hasPrivateGlow(entity.getUniqueId()))
+			.filter(ent -> {
+				AuraUser viewerUser = users.getUser(ent.getUniqueId());
+				return viewerUser == null
+					|| (!viewerUser.hasPrivateGlow(entity.getUniqueId())
+						&& !viewerUser.hasDisabledGlobalGlow(entity.getUniqueId()));
+			})
 			.filter(ent -> entityUser.hasGlobalGlow(ent.getUniqueId()))
 			.forEach(ent -> {
 				auraInternal.setGlowPacket(ent, entity);
-				auraInternal.setGlobalTeamPacket(ent, entity, color);
+				if (color != null) {
+					auraInternal.setGlobalTeamPacket(ent, entity, color);
+				}
 			});
 	}
 
 	@Override
 	public void unsetGlobalGlow(Entity entity) {
-		users.getUser(entity).disableGlobalGlow();
+		AuraUser entityUser = users.getUser(entity.getUniqueId());
+		if (entityUser != null) {
+			entityUser.disableGlobalGlow();
+		}
 		entity.getWorld().getPlayers()
 			.forEach(ent -> {
-				AuraUser user = users.getUser(ent);
-				GlowInfo info = user.getGlowInfo(entity);
-				if (info == null) {
+				AuraUser user = users.getUser(ent.getUniqueId());
+				GlowInfo info = user != null ? user.getGlowInfo(entity.getUniqueId()) : null;
+				if (info == null || !info.isGlowing()) {
 					auraInternal.unsetGlowPacket(ent, entity);
+					auraInternal.unsetTeamPacket(ent, entity);
 				}
 			});
 	}
 
 	@Override
 	public GlowColor getGlobalGlow(Entity entity) {
-		return users.getUser(entity).getGlobalColor();
+		AuraUser entityUser = users.getUser(entity.getUniqueId());
+		return entityUser != null ? entityUser.getGlobalColor() : null;
 	}
 
 	@Override

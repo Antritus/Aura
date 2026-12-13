@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
   implementation(project(":api"))
+  compileOnly(project(":folia"))
 
 	paperweight.paperDevBundle("26.1.2.build.+")
   // paperweight.foliaDevBundle("1.21.10-R0.1-SNAPSHOT")

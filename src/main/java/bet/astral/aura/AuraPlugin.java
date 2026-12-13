@@ -54,6 +54,7 @@ public class AuraPlugin extends JavaPlugin implements Listener {
 		injector = versionHandler.getNettyInjector();
 		version = versionHandler.getClass().getAnnotation(Version.class);
 
+		internal.registerUserProvider(userProvider);
 		aura.registerAuraInternal(internal);
 		aura.registerUserProvider(userProvider);
 

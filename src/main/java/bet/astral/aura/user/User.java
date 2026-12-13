@@ -7,17 +7,17 @@ import bet.astral.aura.api.user.GlowInfo;
 import org.bukkit.entity.Entity;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class User implements AuraUser {
 	public final UUID uniqueId;
 	private final String name;
-	private boolean hasGlobalGlow;
-	private GlowColor globalColor;
-	private Map<UUID, GlowInfo> entityGlowInfo = new HashMap<>();
-	private Map<UUID, GlobalGlowInfo> globalGlowInfo = new HashMap<>();
+	private volatile boolean hasGlobalGlow;
+	private volatile GlowColor globalColor;
+	private final Map<UUID, GlowInfo> entityGlowInfo = new ConcurrentHashMap<>();
+	private final Map<UUID, GlobalGlowInfo> globalGlowInfo = new ConcurrentHashMap<>();
 
 
 	public User(@NotNull Entity player) {

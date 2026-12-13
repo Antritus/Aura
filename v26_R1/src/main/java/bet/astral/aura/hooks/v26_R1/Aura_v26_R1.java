@@ -3,8 +3,13 @@ package bet.astral.aura.hooks.v26_R1;
 import bet.astral.aura.api.AuraInternal;
 import bet.astral.aura.api.color.GlowColor;
 import bet.astral.aura.api.color.VanillaGlowColor;
+import bet.astral.aura.api.internal.AuraNettyInjector;
 import bet.astral.aura.api.user.AuraUser;
 import bet.astral.aura.api.user.AuraUserProvider;
+import bet.astral.aura.folia.CraftEntityUtils;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelHandlerContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
@@ -12,10 +17,9 @@ import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
-import org.bukkit.craftbukkit.entity.CraftEntity;
-import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -28,6 +32,8 @@ import java.util.Map;
 
 public class Aura_v26_R1 implements AuraInternal {
 	private static final Logger log = LoggerFactory.getLogger(Aura_v26_R1.class);
+	private static final EntityDataAccessor<Byte> FLAGS =
+		new EntityDataAccessor<>(0, EntityDataSerializers.BYTE);
 	private AuraUserProvider users = null;
 	private final Map<GlowColor, PlayerTeam> globalTeams = new HashMap<>();
 
@@ -41,21 +47,50 @@ public class Aura_v26_R1 implements AuraInternal {
 	}
 
 	public void sendPacket(Player player, Packet<?> packet) {
-		((CraftPlayer) player).getHandle().connection.send(packet);
+		sendDirect(player, packet);
+	}
+
+	public void sendDirect(Player player, Packet<?> packet) {
+		ServerPlayer handle = CraftEntityUtils.getHandle(player, ServerPlayer.class);
+		if (handle == null || handle.connection == null) {
+			return;
+		}
+		Channel channel = handle.connection.connection != null ? handle.connection.connection.channel : null;
+		if (channel != null && channel.isActive()) {
+			ChannelHandlerContext ctx = channel.pipeline().context(AuraNettyInjector.CHANNEL_NAME);
+			if (ctx != null) {
+				ctx.writeAndFlush(packet);
+				return;
+			}
+		}
+		handle.connection.send(packet);
+	}
+
+	private NettyHandler_v26_R1 getHandler(Player player) {
+		ServerPlayer handle = CraftEntityUtils.getHandle(player, ServerPlayer.class);
+		if (handle == null || handle.connection == null || handle.connection.connection == null) {
+			return null;
+		}
+		Channel channel = handle.connection.connection.channel;
+		if (channel == null) {
+			return null;
+		}
+		ChannelHandler handler = channel.pipeline().get(AuraNettyInjector.CHANNEL_NAME);
+		return handler instanceof NettyHandler_v26_R1 nettyHandler ? nettyHandler : null;
 	}
 
 	@Override
 	public void createTeamGlobalPacket(Player player, GlowColor color) {
-
 		PlayerTeam team = globalTeams.get(color);
-
+		if (team == null) {
+			return;
+		}
 		ClientboundSetPlayerTeamPacket packet =
 			ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(
 				team,
 				true
 			);
-
-		sendPacket(player, packet);
+		sendDirect(player, packet);
 	}
 
 	@Override
@@ -66,21 +101,43 @@ public class Aura_v26_R1 implements AuraInternal {
 	@Override
 	public void setGlobalTeamPacket(Player player, @NotNull Entity entity, GlowColor color) {
 		if (color == null) {
-			throw new NullPointerException("Couldn't find team for color " + "NULL");
+			throw new NullPointerException("Couldn't find team for color NULL");
 		}
 		PlayerTeam team = globalTeams.get(color);
 		if (team == null) {
 			log.error("Couldn't find team for color " + color);
 			throw new NullPointerException("Couldn't find team for color " + color);
 		}
+		var nmsEntity = CraftEntityUtils.getHandle(entity, net.minecraft.world.entity.Entity.class);
+		if (nmsEntity == null) {
+			return;
+		}
+		String entryName = nmsEntity.getScoreboardName();
+
+		NettyHandler_v26_R1 handler = getHandler(player);
+		if (handler != null) {
+			String cachedTeam = handler.getCachedTeam(entryName);
+			ClientboundSetPlayerTeamPacket.Parameters cachedParams = handler.getCachedParams(cachedTeam);
+			if (cachedTeam != null && cachedParams != null && handler.isSingleMemberTeam(cachedTeam, entryName)) {
+				if (handler.clearFallbackTeam(entryName) != null) {
+					sendDirect(player, NettyHandler_v26_R1.buildRejoinCachedTeamPacket(cachedTeam, entryName));
+				}
+				handler.markTeamOverridden(cachedTeam);
+				ClientboundSetPlayerTeamPacket changePacket =
+					NettyHandler_v26_R1.buildTeamPacket(cachedTeam, cachedParams, color, false, null);
+				sendDirect(player, changePacket);
+				return;
+			}
+			handler.setFallbackTeam(entryName, color);
+		}
+
 		ClientboundSetPlayerTeamPacket addEntity =
 			ClientboundSetPlayerTeamPacket.createPlayerPacket(
 				team,
-				entity instanceof Player ?
-					entity.getName() : entity.getUniqueId().toString(),
+				entryName,
 				ClientboundSetPlayerTeamPacket.Action.ADD
 			);
-		sendPacket(player, addEntity);
+		sendDirect(player, addEntity);
 	}
 
 	@Override
@@ -89,12 +146,54 @@ public class Aura_v26_R1 implements AuraInternal {
 	}
 
 	@Override
-	public void setGlowPacket(Player player, Entity entity) {
-		var nmsEntity = ((CraftEntity) entity).getHandle();
-		SynchedEntityData entityData = nmsEntity.getEntityData();
+	public void unsetTeamPacket(Player player, Entity entity) {
+		var nmsEntity = CraftEntityUtils.getHandle(entity, net.minecraft.world.entity.Entity.class);
+		if (nmsEntity == null) {
+			return;
+		}
+		String entryName = nmsEntity.getScoreboardName();
 
-		EntityDataAccessor<Byte> FLAGS =
-			new EntityDataAccessor<>(0, EntityDataSerializers.BYTE);
+		NettyHandler_v26_R1 handler = getHandler(player);
+		if (handler == null) {
+			return;
+		}
+
+		String cachedTeam = handler.getCachedTeam(entryName);
+		ClientboundSetPlayerTeamPacket.Parameters cachedParams = handler.getCachedParams(cachedTeam);
+
+		GlowColor fallbackColor = handler.clearFallbackTeam(entryName);
+		if (fallbackColor != null) {
+			if (cachedTeam != null && cachedParams != null) {
+				sendDirect(player, NettyHandler_v26_R1.buildRejoinCachedTeamPacket(cachedTeam, entryName));
+			} else {
+				PlayerTeam team = globalTeams.get(fallbackColor);
+				if (team != null) {
+					ClientboundSetPlayerTeamPacket leavePacket =
+						ClientboundSetPlayerTeamPacket.createPlayerPacket(
+							team,
+							entryName,
+							ClientboundSetPlayerTeamPacket.Action.REMOVE
+						);
+					sendDirect(player, leavePacket);
+				}
+			}
+			return;
+		}
+
+		if (cachedTeam != null && cachedParams != null && handler.unmarkTeamOverridden(cachedTeam)) {
+			ClientboundSetPlayerTeamPacket restorePacket =
+				NettyHandler_v26_R1.buildRestorePacket(cachedTeam, cachedParams);
+			sendDirect(player, restorePacket);
+		}
+	}
+
+	@Override
+	public void setGlowPacket(Player player, Entity entity) {
+		var nmsEntity = CraftEntityUtils.getHandle(entity, net.minecraft.world.entity.Entity.class);
+		if (nmsEntity == null) {
+			return;
+		}
+		SynchedEntityData entityData = nmsEntity.getEntityData();
 
 		byte oldFlags = entityData.get(FLAGS);
 		byte newFlags = (byte) (oldFlags | 0x40);
@@ -108,16 +207,16 @@ public class Aura_v26_R1 implements AuraInternal {
 				List.of(packed)
 			);
 
-		sendPacket(player, packet);
+		sendDirect(player, packet);
 	}
 
 	@Override
 	public void unsetGlowPacket(Player player, Entity entity) {
-		var nmsEntity = ((CraftEntity) entity).getHandle();
+		var nmsEntity = CraftEntityUtils.getHandle(entity, net.minecraft.world.entity.Entity.class);
+		if (nmsEntity == null) {
+			return;
+		}
 		SynchedEntityData entityData = nmsEntity.getEntityData();
-
-		EntityDataAccessor<Byte> FLAGS =
-			new EntityDataAccessor<>(0, EntityDataSerializers.BYTE);
 
 		byte oldFlags = entityData.get(FLAGS);
 		byte newFlags = (byte) (oldFlags & ~0x40);
@@ -130,7 +229,7 @@ public class Aura_v26_R1 implements AuraInternal {
 				List.of(packed)
 			);
 
-		sendPacket(player, packet);
+		sendDirect(player, packet);
 	}
 
 	@Override
