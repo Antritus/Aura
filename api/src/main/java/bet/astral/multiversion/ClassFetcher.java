@@ -11,7 +11,8 @@ public class ClassFetcher {
 
 	public static @Nullable VersionHandler fetch(String packageName) {
 		ClassGraph classGraph = new ClassGraph()
-			.enableAllInfo()
+			.enableClassInfo()
+			.enableAnnotationInfo()
 			.acceptPackages(packageName);
 
 		String minecraftVersion = Bukkit.getMinecraftVersion();
@@ -20,7 +21,7 @@ public class ClassFetcher {
 
 			for (ClassInfo classInfo : scanResult.getClassesWithAnnotation(Version.class)) {
 
-				AnnotationInfo annotationInfo = classInfo.getAnnotationInfo(Version.class);
+				AnnotationInfo annotationInfo = classInfo.getAllAnnotationInfo(Version.class);
 				AnnotationParameterValueList values = annotationInfo.getParameterValues();
 
 				boolean legacy = (boolean) values.get("legacy").getValue();
@@ -52,14 +53,19 @@ public class ClassFetcher {
 
 	public static @NotNull VersionHandler handle(@NotNull ClassInfo classInfo) {
 		try {
-			return (VersionHandler)
-				classInfo.loadClass()
-					.getDeclaredConstructor()
-					.newInstance();
-		} catch (InstantiationException |
-				 IllegalAccessException |
-				 InvocationTargetException |
-				 NoSuchMethodException e) {
+			Class<?> clazz = Class.forName(
+				classInfo.getName(),
+				false,
+				VersionHandler.class.getClassLoader()
+			);
+			return (VersionHandler) clazz
+				.getDeclaredConstructor()
+				.newInstance();
+		} catch (ClassNotFoundException |
+		         InstantiationException |
+		         IllegalAccessException |
+		         InvocationTargetException |
+		         NoSuchMethodException e) {
 			throw new RuntimeException("Failed to instantiate VersionHandler: "
 				+ classInfo.getName(), e);
 		}

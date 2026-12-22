@@ -8,3 +8,11 @@ dependencies {
 
 	paperweight.paperDevBundle("1.19-R0.1-SNAPSHOT")
 }
+
+paperweight {
+	javaLauncher.set(
+		javaToolchains.launcherFor {
+			languageVersion.set(JavaLanguageVersion.of(21))
+		}
+	)
+}

@@ -1,12 +1,11 @@
 import xyz.jpenilla.resourcefactory.bukkit.BukkitPluginYaml
-import xyz.jpenilla.resourcefactory.paper.paperPluginYaml
-import xyz.jpenilla.runpaper.task.RunServer
 
 plugins {
 	`my-conventions`
-	id("io.papermc.paperweight.userdev") version "2.0.0-beta.21" apply false
+	id("io.papermc.paperweight.userdev") version "2.0.0-beta.24" apply false
 	id("xyz.jpenilla.run-paper") version "3.0.2"
-	id("xyz.jpenilla.resource-factory-bukkit-convention") version "1.3.0"
+	id("xyz.jpenilla.resource-factory-bukkit-convention") version "1.5.0" // Generates plugin.yml based on the Gradle config
+	id("xyz.jpenilla.resource-factory-paper-convention") version "1.5.0" // Generates plugin.yml based on the Gradle config
 	id("com.gradleup.shadow") version "9.2.2"
 	id("maven-publish")
 }
@@ -43,12 +42,10 @@ repositories {
 dependencies {
 	compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
 
-	implementation("com.github.AstralLiteratureClub:MoreForJava:1.0.2")
-	implementation("com.github.AstralLiteratureClub:MessageManager:2.4.1")
-	implementation("com.github.AstralLiteratureClub:GUIMan:1.3.1-6") // Currently developing newer version of this. It has recoded API and supports < 1.20.5 versions as it now supports 1.20.5+ only
-	implementation("com.github.AstralLiteratureClub:CloudPlusPlus:1.3.1-2")
-
-	implementation("io.github.classgraph:classgraph:4.8.184")
+	compileOnly("com.github.AstralLiteratureClub:MoreForJava:1.0.2")
+	compileOnly("com.github.AstralLiteratureClub:MessageManager:2.4.1")
+	compileOnly("com.github.AstralLiteratureClub:GUIMan:1.3.1-6")
+	compileOnly("com.github.AstralLiteratureClub:CloudPlusPlus:1.3.3")
 
 	implementation(project(":api"))
 	implementation(project(":folia"))
@@ -124,7 +121,7 @@ publishing {
 }
 java {
 	toolchain {
-//		languageVersion.set(JavaLanguageVersion.of(21))
+		languageVersion.set(JavaLanguageVersion.of(21))
 	}
 	sourceCompatibility = JavaVersion.VERSION_17
 	targetCompatibility = JavaVersion.VERSION_17
@@ -140,8 +137,10 @@ bukkitPluginYaml {
 	foliaSupported = true
 }
 
+// Use the extension block provided by xyz.jpenilla.resource-factory-paper-convention
 paperPluginYaml {
 	main = "bet.astral.aura.AuraPlugin"
+	loader = "bet.astral.aura.AuraLoader"
 	bootstrapper = "bet.astral.aura.AuraBootstrap"
 	authors.add("Laakkonen A.")
 	apiVersion = "1.17"
