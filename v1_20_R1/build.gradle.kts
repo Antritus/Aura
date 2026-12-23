@@ -10,8 +10,8 @@ dependencies {
 	paperweight.paperDevBundle("1.20-R0.1-SNAPSHOT")
 }
 
-
-tasks.withType<JavaCompile>().configureEach {
-	// Override release for newer MC
-	options.release = 21
+paperweight {
+	javaLauncher = javaToolchains.launcherFor {
+		languageVersion = JavaLanguageVersion.of(17)
+	}
 }

@@ -2,7 +2,7 @@ import xyz.jpenilla.resourcefactory.bukkit.BukkitPluginYaml
 
 plugins {
 	`my-conventions`
-	id("io.papermc.paperweight.userdev") version "2.0.0-beta.24" apply false
+	id("io.papermc.paperweight.userdev") version "2.0.0-beta.22" apply false
 	id("xyz.jpenilla.run-paper") version "3.0.2"
 	id("xyz.jpenilla.resource-factory-bukkit-convention") version "1.5.0" // Generates plugin.yml based on the Gradle config
 	id("xyz.jpenilla.resource-factory-paper-convention") version "1.5.0" // Generates plugin.yml based on the Gradle config
@@ -121,7 +121,7 @@ publishing {
 }
 java {
 	toolchain {
-		languageVersion.set(JavaLanguageVersion.of(21))
+//		languageVersion.set(JavaLanguageVersion.of(21))
 	}
 	sourceCompatibility = JavaVersion.VERSION_17
 	targetCompatibility = JavaVersion.VERSION_17
